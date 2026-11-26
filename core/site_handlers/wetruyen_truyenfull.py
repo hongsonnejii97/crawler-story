@@ -22,6 +22,9 @@ class TruyenFullFamilyHandler(BaseSiteHandler):
 
     def match(self, url: str) -> bool:
         domain = urllib.parse.urlparse(url).netloc.lower()
+        # truyenfull.store uses sottheme + story_core_load_frontend_chapters AJAX, handled by UniversalSiteHandler
+        if domain == "truyenfull.store" or domain.endswith(".truyenfull.store"):
+            return False
         matched = any(k in domain for k in [
             "truyenfull", "wetruyen", "dtruyen", "sstruyen",
             "thichtruyenchu", "truyenchu", "santruyen"

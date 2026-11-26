@@ -559,6 +559,28 @@ def _is_same_or_mirror_domain(cand_url: str, base_url: str) -> bool:
     return False
 
 
+def _is_promo_redirect_href(href: str) -> bool:
+    """Return True if href is a site-wide promo/next-story redirect (e.g. /doc-tiep/226263/)."""
+    return bool(re.search(r"/(?:doc-tiep|xem-tiep|chuyen-huong)(?:/|\?|$)", href, re.I))
+
+
+def _is_same_site_different_story(cand_url: str, current_url: str) -> bool:
+    """Return True if cand_url points to a different story's TOC page on the same domain."""
+    try:
+        cp = urllib.parse.urlparse(cand_url)
+        bp = urllib.parse.urlparse(current_url)
+        if cp.netloc.lower() != bp.netloc.lower() or cp.query:
+            return False
+        m_story = re.search(r"/(?:truyen|story|manga|book)/([^/]+)/?$", cp.path, re.I)
+        if m_story:
+            cand_slug = _clean_slug_token(m_story.group(1))
+            if cand_slug and cand_slug not in bp.path.lower():
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def _find_in_content_continuation_link(soup: BeautifulSoup, current_url: str, title: str = "") -> Optional[str]:
     """
     Find continuation link embedded in chapter content (e.g. 'CHƯƠNG 6 – ẤN ĐỂ ĐỌC TIẾP: <link>'
@@ -595,12 +617,23 @@ def _find_in_content_continuation_link(soup: BeautifulSoup, current_url: str, ti
     if not containers:
         containers = [soup.body or soup]
 
+    def _accept_cont_url(cand_url: str, label_text: str, raw_href: str) -> Optional[str]:
+        if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", cand_url) or _is_promo_redirect_href(cand_url):
+            return None
+        if cand_url.rstrip("/") == current_url.rstrip("/"):
+            return None
+        if _is_same_site_different_story(cand_url, current_url):
+            return None
+        if explicit_partner_regex.search(label_text) and re.search(r"(?:chuong|chap|hoi)[-_/]?\d+", raw_href, re.I):
+            return cand_url
+        if _is_same_or_mirror_domain(cand_url, current_url):
+            return cand_url
+        return None
+
     for container in containers:
         for a in container.find_all("a", href=True):
             href = a.get("href", "").strip()
             if not href or href.startswith("#") or "javascript:" in href:
-                continue
-            if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", href):
                 continue
             a_text = a.get_text(separator=" ", strip=True)
             if re.search(r"\b(?:trước|prev|previous)\b", a_text, re.I) or any("prev" in c.lower() for c in a.get("class", [])):
@@ -608,11 +641,9 @@ def _find_in_content_continuation_link(soup: BeautifulSoup, current_url: str, ti
             parent_text = a.parent.get_text(separator=" ", strip=True) if a.parent else ""
             if cont_regex.search(a_text) or cont_regex.search(parent_text):
                 cand_url = urllib.parse.urljoin(current_url, href)
-                if cand_url.rstrip("/") != current_url.rstrip("/"):
-                    if (explicit_partner_regex.search(a_text) or explicit_partner_regex.search(parent_text)) and re.search(r"(?:chuong|chap|hoi)[-_/]?\d+", href, re.I):
-                        return cand_url
-                    if _is_same_or_mirror_domain(cand_url, current_url):
-                        return cand_url
+                hit = _accept_cont_url(cand_url, f"{a_text} {parent_text}", href)
+                if hit:
+                    return hit
 
         for p in container.find_all(["p", "div", "span"]):
             if p.find_all(["div", "section"]):
@@ -623,27 +654,19 @@ def _find_in_content_continuation_link(soup: BeautifulSoup, current_url: str, ti
                 if a_tag:
                     href = a_tag.get("href", "").strip()
                     if href and not href.startswith("#") and "javascript:" not in href:
-                        if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", href):
-                            continue
                         a_tag_text = a_tag.get_text(separator=" ", strip=True)
                         if re.search(r"\b(?:trước|prev|previous)\b", a_tag_text, re.I) or any("prev" in c.lower() for c in a_tag.get("class", [])):
                             continue
                         cand_url = urllib.parse.urljoin(current_url, href)
-                        if cand_url.rstrip("/") != current_url.rstrip("/"):
-                            if (explicit_partner_regex.search(p_text) or explicit_partner_regex.search(a_tag.get_text())) and re.search(r"(?:chuong|chap|hoi)[-_/]?\d+", href, re.I):
-                                return cand_url
-                            if _is_same_or_mirror_domain(cand_url, current_url):
-                                return cand_url
+                        hit = _accept_cont_url(cand_url, f"{p_text} {a_tag_text}", href)
+                        if hit:
+                            return hit
                 m_url = re.search(r"https?://[^\s<>\"'`]+", p_text)
                 if m_url:
                     cand_url = m_url.group(0).rstrip(".,;)>]")
-                    if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", cand_url):
-                        continue
-                    if cand_url.rstrip("/") != current_url.rstrip("/"):
-                        if explicit_partner_regex.search(p_text) and re.search(r"(?:chuong|chap|hoi)[-_/]?\d+", cand_url, re.I):
-                            return cand_url
-                        if _is_same_or_mirror_domain(cand_url, current_url):
-                            return cand_url
+                    hit = _accept_cont_url(cand_url, p_text, cand_url)
+                    if hit:
+                        return hit
     return None
 
 
@@ -720,13 +743,14 @@ class UniversalSiteHandler(BaseSiteHandler):
 
         # 2. Author Extraction
         author = "Không rõ"
+        unknown_authors = {"đang cập nhật", "updating", "updating...", "chưa rõ", "chưa rõ tác giả", "không rõ"}
         author_el = soup.select_one(
             '.author-content a, .author-content, .artist-content a, .artist-content, '
             '[itemprop="author"], .author a, .author'
         )
         if author_el:
             cand_a = author_el.get_text(strip=True)
-            if cand_a and cand_a.lower() not in ["đang cập nhật", "updating", "chưa rõ", "updating..."]:
+            if cand_a and cand_a.lower() not in unknown_authors:
                 author = cand_a
 
         if not author or author == "Không rõ" or author.lower() in [base_netloc, "admin"]:
@@ -736,15 +760,19 @@ class UniversalSiteHandler(BaseSiteHandler):
                 if cand and cand.lower() not in [base_netloc, "admin"] and not re.search(r"\.(store|com|vn|net|org|top|info|fit|site|me)$", cand.lower()):
                     author = cand
             else:
-                m = re.search(r"Tác giả\s*[:\s]*\s*([^<\n\r,]+)", html, re.IGNORECASE)
+                text_soup = BeautifulSoup(str(soup), "html.parser")
+                for tag in text_soup(["script", "style"]):
+                    tag.decompose()
+                clean_page_text = text_soup.get_text("\n")
+                m = re.search(r"Tác giả\s*[:\s]*\s*([^\n\r,]+)", clean_page_text, re.IGNORECASE)
                 if m:
                     cand = m.group(1).strip()
-                    if cand and cand.lower() not in ["đang cập nhật", "updating", "chưa rõ"]:
+                    if cand and cand.lower() not in unknown_authors and not re.search(r"^(?:số\s*chương|lượt\s*xem|tình\s*trạng)\b", cand, re.I):
                         author = cand
 
         author = re.sub(r"<[^>]+>", "", author).strip()
         author = re.sub(r"^[–—\-:\s]+|[–—\-:\s]+$", "", author).strip()
-        if not author or author.lower() in ["đang cập nhật", "updating", "chưa rõ"]:
+        if not author or author.lower() in unknown_authors or author in {'"}', '"]', '{}'}:
             author = "Không rõ"
 
         # 3. Description Extraction
@@ -1178,7 +1206,7 @@ class UniversalSiteHandler(BaseSiteHandler):
                         if next_nav and next_nav.get("href") and not any("disabled" in c.lower() for c in next_nav.get("class", [])):
                             raw_href = next_nav["href"].strip()
                             if raw_href and not raw_href.startswith("#") and "javascript:" not in raw_href:
-                                if not re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", raw_href):
+                                if not re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", raw_href) and not _is_promo_redirect_href(raw_href):
                                     cand = urllib.parse.urljoin(last_item.url, raw_href)
                                     if cand.rstrip("/") != last_item.url.rstrip("/") and _is_same_or_mirror_domain(cand, last_item.url):
                                         cont_url = cand
@@ -1403,11 +1431,11 @@ class UniversalSiteHandler(BaseSiteHandler):
         if next_tag and next_tag.get("href") and not any("disabled" in c.lower() for c in next_tag.get("class", [])):
             raw_href = next_tag["href"]
             if not raw_href.startswith("#") and "javascript:" not in raw_href and not _is_pagination_link(next_tag, raw_href):
-                if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", raw_href):
+                if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", raw_href) or _is_promo_redirect_href(raw_href):
                     raw_href = ""
                 if raw_href:
                     cand_url = urllib.parse.urljoin(url, raw_href)
-                    if _is_same_or_mirror_domain(cand_url, url) and cand_url.rstrip("/") != url.rstrip("/"):
+                    if _is_same_or_mirror_domain(cand_url, url) and cand_url.rstrip("/") != url.rstrip("/") and not _is_same_site_different_story(cand_url, url):
                         next_url = cand_url
 
         if not next_url:
@@ -1415,14 +1443,14 @@ class UniversalSiteHandler(BaseSiteHandler):
                 txt = a.get_text(separator=" ", strip=True).lower()
                 if (
                     txt in ["chương tiếp", "chươngtiếp", "chương sau", "chươngsau", "tiếp theo", "tiếptheo", "next chapter", "next", "sau >"]
-                    or re.search(r"^(chương\s*tiếp|chương\s*sau|tiếp\s*theo|next\s*chapter|next\b|sau\b)", txt, re.I)
+                    or re.search(r"^(chương\s*tiếp|chương\s*sau|tiếp\s*theo|next\s*chapter|next(?:\s*[>→»])?$|sau(?:\s*[>→»])?$)", txt, re.I)
                 ):
                     raw_href = a["href"]
                     if not raw_href.startswith("#") and "javascript:" not in raw_href and not _is_pagination_link(a, raw_href):
-                        if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", raw_href):
+                        if re.search(r"[?&]chuong[-_]?id=-1\b|=-1$", raw_href) or _is_promo_redirect_href(raw_href):
                             continue
                         cand_url = urllib.parse.urljoin(url, raw_href)
-                        if _is_same_or_mirror_domain(cand_url, url) and cand_url.rstrip("/") != url.rstrip("/"):
+                        if _is_same_or_mirror_domain(cand_url, url) and cand_url.rstrip("/") != url.rstrip("/") and not _is_same_site_different_story(cand_url, url):
                             next_url = cand_url
                             break
 
