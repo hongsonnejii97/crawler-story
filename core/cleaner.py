@@ -70,7 +70,8 @@ DEFAULT_AD_SELECTORS = [
     "#chapterLockNotice", "#reopenPopupBtn", ".chap-nav-bar",
     ".lsu-panel", ".lsu-overlay", ".lsu-modal", ".lsu-popup", ".lsu-retry",
     ".lsu-cta", ".lsu-invite", ".lsu-subtext", ".lsu-note", ".lsu-thanks",
-    ".actcl", "p.signature", ".signature"
+    ".actcl", "p.signature", ".signature",
+    ".maybe-like-container"
 ]
 
 class ContentCleaner:
