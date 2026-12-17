@@ -83,7 +83,11 @@
             </h2>
             <p class="text-xs text-slate-500 mt-1">Hỗ trợ dán cùng lúc nhiều link (mỗi dòng 1 link). Xuất gói <code class="bg-slate-100 px-1 rounded text-indigo-600">story-transfer-*.zip</code> gồm <code class="bg-slate-100 px-1 rounded">manifest.json</code> và <code class="bg-slate-100 px-1 rounded">stories/story-*.json</code> để import thẳng vào website.</p>
           </div>
-          <div class="flex items-center space-x-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="pasteFromClipboard()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-lg flex items-center space-x-1.5 transition" title="Dán nhanh danh sách link từ Clipboard">
+              <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+              <span>Dán Clipboard</span>
+            </button>
             <label class="cursor-pointer px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg flex items-center space-x-1.5 transition">
               <i data-lucide="upload" class="w-3.5 h-3.5"></i>
               <span>Nhập từ file .txt</span>
@@ -98,29 +102,40 @@
           </div>
         </div>
 
-        <!-- Story Code Input (Optional) -->
-        <div class="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3">
+        <!-- Story Code Input (Optional + Auto Increment) -->
+        <div class="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div class="flex items-center space-x-2">
               <span class="p-1.5 bg-indigo-100 text-indigo-700 rounded-lg">
                 <i data-lucide="tag" class="w-4 h-4"></i>
               </span>
               <div>
-                <label for="story-code-input" class="text-xs font-bold text-slate-800">Mã truyện (Tùy chọn)</label>
-                <p class="text-[11px] text-slate-500">Tự động gắn mã vào đầu tên chương (ví dụ: <code class="text-indigo-600 font-semibold font-mono">#ST12435 - Chương 1</code>), đổi tiêu đề và slug truyện</p>
+                <label for="story-code-input" class="text-xs font-bold text-slate-800">Mã truyện bắt đầu (Tự động gắn & tăng mã)</label>
+                <p class="text-[11px] text-slate-500">Chỉ cần dán danh sách link, hệ thống tự gắn <code class="text-indigo-600 font-semibold font-mono">#ST...</code> và tự tăng số cho từng link tiếp theo</p>
               </div>
             </div>
-            <div class="w-full sm:w-64">
-              <input id="story-code-input" type="text" placeholder="Ví dụ: #ST12435" class="w-full bg-white border border-indigo-200 rounded-lg px-3 py-1.5 text-xs font-mono font-semibold text-indigo-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-300 transition">
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <input id="story-code-input" type="text" placeholder="Ví dụ: #ST12435" class="flex-1 sm:w-44 bg-white border border-indigo-200 rounded-lg px-3 py-1.5 text-xs font-mono font-semibold text-indigo-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-300 transition">
+              <button onclick="applyAutoCodesToTextarea()" class="shrink-0 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition flex items-center space-x-1 shadow-sm" title="Tự động điền | #MãTruyện vào từng dòng link bên dưới">
+                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                <span>Gắn mã vào DS</span>
+              </button>
             </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-indigo-100/80 text-[11px]">
+            <label class="inline-flex items-center space-x-2 cursor-pointer select-none text-slate-700 font-medium">
+              <input id="auto-increment-code" type="checkbox" checked class="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500">
+              <span>Tự động tăng mã cho từng link &amp; tự nhảy sang mã tiếp theo sau khi cào</span>
+            </label>
+            <span id="auto-code-preview" class="font-mono font-semibold text-indigo-700"></span>
           </div>
         </div>
 
         <!-- URL Textarea -->
         <div>
-          <textarea id="url-input" rows="4" placeholder="Dán danh sách link truyện tại đây (hỗ trợ kèm mã: Link | #MãTruyện), ví dụ:&#10;https://laophatgia2.fit/manga/sau-gio-bon-muoi-toi/ | #ST12435&#10;https://thaonguyen1.giangsonnhuhoa.com/truyen/2273/&#10;https://saytinh1.tieuthuyettinhyeu.com/truyen/148/ | #ST1148" class="w-full rounded-xl border border-slate-300 p-3.5 text-sm font-mono focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition resize-y"></textarea>
+          <textarea id="url-input" rows="4" placeholder="Chỉ cần dán mỗi dòng 1 link truyện (không cần tự gõ | #MãTruyện), ví dụ:&#10;https://laophatgia2.fit/manga/sau-gio-bon-muoi-toi/&#10;https://thaonguyen1.giangsonnhuhoa.com/truyen/2273/&#10;(Vẫn hỗ trợ dán 2 cột từ Excel hoặc link | #MãTruyện nếu muốn chỉ định mã riêng)" class="w-full rounded-xl border border-slate-300 p-3.5 text-sm font-mono focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition resize-y"></textarea>
           <div class="flex justify-between items-center text-xs text-slate-400 mt-1.5">
-            <span>Hỗ trợ định dạng từng dòng: <code class="text-slate-600 font-mono">link | #MãTruyện</code> hoặc nhập 1 Mã truyện chung ở trên.</span>
+            <span>Mẹo: Chỉ cần dán link + nhập Mã bắt đầu ở trên, không cần gõ <code class="text-slate-600 font-mono">| #MãTruyện</code> thủ công.</span>
             <span id="detected-urls-count" class="font-semibold text-slate-600">0 link được phát hiện</span>
           </div>
         </div>
@@ -542,13 +557,108 @@
       window.location.href = `/api/download/${encodeURIComponent(fname)}`;
     }
 
+    const LS_STORY_CODE_KEY = "crawler_last_story_code";
+    const LS_AUTO_INC_KEY = "crawler_auto_increment_code";
+
+    function normalizeStoryCode(raw) {
+      let c = (raw || "").trim().replace(/[-–—:\s]+$/, "").trim();
+      if (!c) return "";
+      if (!c.startsWith("#") && /^[A-Za-z]{2,}\d+/.test(c)) {
+        c = "#" + c;
+      }
+      return c;
+    }
+
+    function incrementStoryCode(baseCode, offset) {
+      const norm = normalizeStoryCode(baseCode);
+      if (!norm) return "";
+      if (offset === 0) return norm;
+      const m = norm.match(/^(.*?)(\d+)$/);
+      if (!m) return norm;
+      const prefix = m[1];
+      const numStr = m[2];
+      const nextNum = parseInt(numStr, 10) + offset;
+      const padded = String(nextNum).padStart(numStr.length, "0");
+      return `${prefix}${padded}`;
+    }
+
+    function parseLineUrlAndCode(rawLine) {
+      const trimmed = (rawLine || "").trim();
+      if (!trimmed) return { url: "", code: "" };
+      const m = trimmed.match(/(https?:\/\/[^\s|,;"'>]+)/i);
+      if (!m) return { url: "", code: "" };
+      const url = m[1].trim();
+      const rest = (trimmed.slice(0, m.index) + " " + trimmed.slice(m.index + m[0].length)).trim();
+      const rawCode = rest.replace(/^[|\-–—,;: \t]+|[|\-–—,;: \t]+$/g, "").trim();
+      return { url, code: normalizeStoryCode(rawCode) };
+    }
+
+    function buildCrawlPlan() {
+      const rawText = document.getElementById("url-input").value || "";
+      const startCode = normalizeStoryCode(document.getElementById("story-code-input")?.value || "");
+      const autoInc = Boolean(document.getElementById("auto-increment-code")?.checked);
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      const items = [];
+      let autoOffset = 0;
+
+      for (const line of lines) {
+        const parsed = parseLineUrlAndCode(line);
+        if (!parsed.url) continue;
+        let finalCode = parsed.code;
+        if (!finalCode && startCode) {
+          finalCode = autoInc ? incrementStoryCode(startCode, autoOffset) : startCode;
+          if (autoInc) autoOffset++;
+        }
+        items.push({ url: parsed.url, code: finalCode, isAuto: !parsed.code && Boolean(finalCode) });
+      }
+
+      const nextCode = (startCode && autoInc && autoOffset > 0)
+        ? incrementStoryCode(startCode, autoOffset)
+        : startCode;
+
+      return { items, startCode, autoInc, autoOffset, nextCode };
+    }
+
+    function saveCodePrefs() {
+      try {
+        const codeVal = document.getElementById("story-code-input")?.value || "";
+        const autoVal = Boolean(document.getElementById("auto-increment-code")?.checked);
+        localStorage.setItem(LS_STORY_CODE_KEY, codeVal);
+        localStorage.setItem(LS_AUTO_INC_KEY, autoVal ? "1" : "0");
+      } catch (e) {}
+    }
+
+    function loadCodePrefs() {
+      try {
+        const savedCode = localStorage.getItem(LS_STORY_CODE_KEY);
+        const savedAuto = localStorage.getItem(LS_AUTO_INC_KEY);
+        if (savedCode !== null) {
+          document.getElementById("story-code-input").value = savedCode;
+        }
+        if (savedAuto !== null) {
+          document.getElementById("auto-increment-code").checked = (savedAuto === "1");
+        }
+      } catch (e) {}
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
       lucide.createIcons();
+      loadCodePrefs();
       loadKeywordsConfig();
       fetchFileList();
       checkExistingJob();
+      updateUrlCount();
 
       document.getElementById("url-input").addEventListener("input", updateUrlCount);
+      document.getElementById("story-code-input").addEventListener("input", () => {
+        saveCodePrefs();
+        updateUrlCount();
+      });
+      document.getElementById("auto-increment-code").addEventListener("change", () => {
+        saveCodePrefs();
+        updateUrlCount();
+      });
     });
 
     function showToast(msg, type = "info") {
@@ -588,9 +698,71 @@
     }
 
     function updateUrlCount() {
-      const text = document.getElementById("url-input").value;
-      const lines = text.split("\n").map(l => l.trim()).filter(l => l.length > 0 && /https?:\/\//i.test(l));
-      document.getElementById("detected-urls-count").innerText = `${lines.length} link được phát hiện`;
+      const plan = buildCrawlPlan();
+      document.getElementById("detected-urls-count").innerText = `${plan.items.length} link được phát hiện`;
+
+      const previewEl = document.getElementById("auto-code-preview");
+      if (!previewEl) return;
+
+      const autoItems = plan.items.filter(it => it.isAuto);
+      if (autoItems.length > 0 && plan.startCode) {
+        const firstCode = autoItems[0].code;
+        const lastCode = autoItems[autoItems.length - 1].code;
+        if (autoItems.length === 1 || firstCode === lastCode) {
+          previewEl.innerText = `Sẽ tự gắn: ${firstCode}`;
+        } else {
+          previewEl.innerText = `Sẽ tự gắn: ${firstCode} → ${lastCode} (${autoItems.length} link)`;
+        }
+      } else if (plan.startCode && plan.items.length === 0) {
+        previewEl.innerText = `Mã chờ sẵn: ${plan.startCode}`;
+      } else {
+        previewEl.innerText = "";
+      }
+    }
+
+    function applyAutoCodesToTextarea() {
+      const plan = buildCrawlPlan();
+      if (plan.items.length === 0) {
+        showToast("Vui lòng dán ít nhất 1 link truyện trước khi gắn mã!", "error");
+        return;
+      }
+      if (!plan.startCode) {
+        showToast("Vui lòng nhập Mã truyện bắt đầu (ví dụ: #ST12435)!", "error");
+        document.getElementById("story-code-input").focus();
+        return;
+      }
+
+      const formattedLines = plan.items.map(it => it.code ? `${it.url} | ${it.code}` : it.url);
+      document.getElementById("url-input").value = formattedLines.join("\n");
+
+      if (plan.autoInc && plan.nextCode && plan.nextCode !== plan.startCode) {
+        document.getElementById("story-code-input").value = plan.nextCode;
+        saveCodePrefs();
+      }
+      updateUrlCount();
+      showToast(`Đã tự động gắn mã cho ${plan.items.length} link!`);
+    }
+
+    async function pasteFromClipboard() {
+      try {
+        const clipText = await navigator.clipboard.readText();
+        if (!clipText || !clipText.trim()) {
+          showToast("Clipboard đang trống!", "error");
+          return;
+        }
+        const input = document.getElementById("url-input");
+        const cleanLines = clipText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0 && /https?:\/\//i.test(l));
+        if (cleanLines.length === 0) {
+          showToast("Không tìm thấy link truyện hợp lệ trong Clipboard!", "error");
+          return;
+        }
+        const existing = input.value.trim();
+        input.value = existing ? `${existing}\n${cleanLines.join("\n")}` : cleanLines.join("\n");
+        updateUrlCount();
+        showToast(`Đã dán ${cleanLines.length} link từ Clipboard!`);
+      } catch (err) {
+        showToast("Trình duyệt chưa cấp quyền đọc Clipboard, hãy dùng Ctrl+V trực tiếp vào ô nhập.", "error");
+      }
     }
 
     function insertSampleUrl() {
@@ -623,11 +795,9 @@
     }
 
     async function startCrawl() {
-      const rawText = document.getElementById("url-input").value;
-      const globalCode = (document.getElementById("story-code-input")?.value || "").trim();
-      const urls = rawText.split("\n").map(l => l.trim()).filter(l => l.length > 0 && /https?:\/\//i.test(l));
+      const plan = buildCrawlPlan();
 
-      if (urls.length === 0) {
+      if (plan.items.length === 0) {
         showToast("Vui lòng dán ít nhất 1 link truyện hợp lệ!", "error");
         return;
       }
@@ -640,8 +810,8 @@
       const exportMode = document.getElementById("cfg-export-mode").value;
 
       const payload = {
-        urls: urls,
-        story_code: globalCode,
+        items: plan.items.map(it => ({ url: it.url, code: it.code })),
+        story_code: plan.startCode,
         start_chapter: startChap,
         end_chapter: endChap,
         max_workers: workers,
@@ -660,6 +830,12 @@
           const err = await resp.json();
           showToast(err.detail || "Không thể khởi động cào truyện.", "error");
           return;
+        }
+
+        if (plan.autoInc && plan.nextCode && plan.nextCode !== plan.startCode) {
+          document.getElementById("story-code-input").value = plan.nextCode;
+          saveCodePrefs();
+          updateUrlCount();
         }
 
         showToast("Đã khởi động tiến trình cào truyện & đóng gói ZIP!");
