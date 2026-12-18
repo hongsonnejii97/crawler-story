@@ -447,6 +447,7 @@
           story_title: item.story_title || "1 truyện",
           story_count: item.story_count || 1,
           chapters_count: item.chapters_crawled || 0,
+          stories: Array.isArray(item.stories) ? item.stories : (existing ? existing.stories || [] : []),
           size_kb: item.file_size_kb || 0,
           created_at: existing ? existing.created_at : nowStr,
           timestamp: existing ? existing.timestamp : Date.now() / 1000,
@@ -515,6 +516,67 @@
       }
     }
 
+    async function copyTextWithFeedback(btnElement, textToCopy, toastMessage) {
+      if (!textToCopy) {
+        showToast("Không có tên truyện để copy!", "error");
+        return;
+      }
+      let copied = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(textToCopy);
+          copied = true;
+        } else {
+          const textarea = document.createElement("textarea");
+          textarea.value = textToCopy;
+          textarea.style.position = "fixed";
+          textarea.style.opacity = "0";
+          document.body.appendChild(textarea);
+          textarea.focus();
+          textarea.select();
+          copied = document.execCommand("copy");
+          document.body.removeChild(textarea);
+        }
+      } catch (err) {
+        console.error("Copy failed:", err);
+      }
+
+      if (copied) {
+        showToast(toastMessage || `Đã copy: "${textToCopy}"`);
+        if (btnElement) {
+          const originalHTML = btnElement.innerHTML;
+          btnElement.classList.add("bg-emerald-100", "text-emerald-800", "border-emerald-300");
+          btnElement.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-emerald-600 inline mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Đã copy!</span>
+          `;
+          setTimeout(() => {
+            btnElement.classList.remove("bg-emerald-100", "text-emerald-800", "border-emerald-300");
+            btnElement.innerHTML = originalHTML;
+            if (window.lucide) lucide.createIcons();
+          }, 2000);
+        }
+      } else {
+        showToast("Không thể copy tự động, vui lòng thử lại!", "error");
+      }
+    }
+
+    async function copyAllBatchTitles(btnElement) {
+      const encoded = btnElement?.getAttribute("data-titles") || "";
+      if (!encoded) return;
+      try {
+        const titles = JSON.parse(decodeURIComponent(encoded));
+        const cleanLines = titles.map(t => cleanStoryTitleForCopy(t)).filter(Boolean);
+        await copyTextWithFeedback(
+          btnElement,
+          cleanLines.join("\n"),
+          `Đã copy tất cả ${cleanLines.length} tên truyện!`
+        );
+      } catch (e) {
+        showToast("Không thể copy danh sách tên truyện!", "error");
+      }
+    }
+
     function renderCompletedQuickDownloads(completedFiles) {
       const box = document.getElementById("completed-downloads-box");
       const list = document.getElementById("completed-downloads-list");
@@ -528,26 +590,74 @@
         const rawTitle = item.story_title || "";
         const cleanName = cleanStoryTitleForCopy(rawTitle);
         const titleAttr = escapeHtml(rawTitle);
+        const storiesArr = Array.isArray(item.stories) ? item.stories : [];
         const isBatch = (item.story_count || 1) > 1;
-        return `
-          <div class="flex items-center justify-between p-3 rounded-xl ${isBatch ? 'bg-violet-50/80 border-violet-200' : 'bg-emerald-50/70 border-emerald-200'} border gap-2">
-            <div class="min-w-0 flex-1 pr-2">
-              <div class="text-xs font-bold text-slate-900 font-mono truncate flex items-center gap-1.5" title="${escapeHtml(fname)}">
-                ${isBatch ? `<span class="px-1.5 py-0.5 bg-violet-600 text-white rounded text-[10px] font-sans shrink-0">GỘP ${item.story_count} TRUYỆN</span>` : ''}
-                <span class="truncate">${escapeHtml(fname)}</span>
+
+        if (isBatch) {
+          const allTitlesEncoded = encodeURIComponent(JSON.stringify(storiesArr.map(s => s.title || "")));
+          const storyRowsHtml = storiesArr.map((st, idx) => {
+            const sRaw = st.title || "";
+            const sClean = cleanStoryTitleForCopy(sRaw);
+            const sAttr = escapeHtml(sRaw);
+            return `
+              <div class="flex items-center justify-between gap-2 bg-white/90 border border-violet-100 rounded-lg px-2.5 py-1.5">
+                <div class="min-w-0 flex-1 flex items-center gap-2">
+                  <span class="text-[11px] font-bold text-violet-600 font-mono shrink-0">${idx + 1}.</span>
+                  <span class="text-xs text-slate-700 font-medium truncate" title="${sAttr}">${sAttr}</span>
+                  <span class="text-[11px] text-slate-400 shrink-0">(${st.chapters_count || 0} chương)</span>
+                </div>
+                <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${sAttr}" class="shrink-0 inline-flex items-center space-x-1 px-2 py-1 bg-white hover:bg-violet-100 text-slate-700 hover:text-violet-800 text-[11px] font-semibold rounded-md border border-slate-200 hover:border-violet-300 transition" title="Copy tên truyện: ${escapeHtml(sClean)}">
+                  <i data-lucide="copy" class="w-3 h-3 text-indigo-600"></i>
+                  <span>Copy Tên</span>
+                </button>
               </div>
+            `;
+          }).join("");
+
+          return `
+            <div class="sm:col-span-2 p-3.5 rounded-xl bg-violet-50/80 border border-violet-200 space-y-2.5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="min-w-0 flex-1 pr-2">
+                  <div class="text-xs font-bold text-slate-900 font-mono truncate flex items-center gap-1.5" title="${escapeHtml(fname)}">
+                    <span class="px-1.5 py-0.5 bg-violet-600 text-white rounded text-[10px] font-sans shrink-0">GỘP ${item.story_count} TRUYỆN</span>
+                    <span class="truncate">${escapeHtml(fname)}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-600 truncate mt-0.5" title="${titleAttr}">
+                    ${titleAttr} (${item.chapters_crawled || 0} chương • ${item.file_size_kb || 0} KB)
+                  </div>
+                </div>
+                <div class="shrink-0 flex items-center space-x-1.5">
+                  ${storiesArr.length > 0 ? `
+                    <button onclick="copyAllBatchTitles(this)" data-titles="${allTitlesEncoded}" class="inline-flex items-center space-x-1 px-2.5 py-2 bg-white hover:bg-violet-100 text-violet-700 text-xs font-semibold rounded-lg border border-violet-200 shadow-sm transition" title="Copy toàn bộ ${storiesArr.length} tên truyện">
+                      <i data-lucide="copy-check" class="w-3.5 h-3.5"></i>
+                      <span>Copy Tất Cả Tên</span>
+                    </button>
+                  ` : ''}
+                  <button onclick="downloadZipFile('${encodeURIComponent(fname)}')" class="inline-flex items-center space-x-1.5 px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    <span>Tải ZIP Gộp</span>
+                  </button>
+                </div>
+              </div>
+              ${storyRowsHtml ? `<div class="space-y-1.5 pt-2 border-t border-violet-200/70 max-h-60 overflow-y-auto">${storyRowsHtml}</div>` : ''}
+            </div>
+          `;
+        }
+
+        return `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 gap-2">
+            <div class="min-w-0 flex-1 pr-2">
+              <div class="text-xs font-bold text-slate-900 font-mono truncate" title="${escapeHtml(fname)}">${escapeHtml(fname)}</div>
               <div class="text-[11px] text-slate-600 truncate mt-0.5" title="${titleAttr}">
                 ${titleAttr} (${item.chapters_crawled || 0} chương • ${item.file_size_kb || 0} KB)
               </div>
             </div>
             <div class="shrink-0 flex items-center space-x-1.5">
-              ${!isBatch ? `
-                <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${titleAttr}" class="inline-flex items-center space-x-1 px-2.5 py-2 bg-white hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 text-xs font-semibold rounded-lg border border-slate-200 hover:border-emerald-300 shadow-sm transition" title="Copy tên truyện: ${escapeHtml(cleanName)}">
-                  <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-600"></i>
-                  <span>Copy Tên</span>
-                </button>
-              ` : ''}
-              <button onclick="downloadZipFile('${encodeURIComponent(fname)}')" class="inline-flex items-center space-x-1.5 px-3 py-2 ${isBatch ? 'bg-violet-600 hover:bg-violet-700' : 'bg-emerald-600 hover:bg-emerald-700'} text-white text-xs font-bold rounded-lg shadow-sm transition">
+              <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${titleAttr}" class="inline-flex items-center space-x-1 px-2.5 py-2 bg-white hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 text-xs font-semibold rounded-lg border border-slate-200 hover:border-emerald-300 shadow-sm transition" title="Copy tên truyện: ${escapeHtml(cleanName)}">
+                <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-600"></i>
+                <span>Copy Tên</span>
+              </button>
+              <button onclick="downloadZipFile('${encodeURIComponent(fname)}')" class="inline-flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i>
                 <span>Tải ZIP</span>
               </button>
@@ -995,31 +1105,75 @@
           const rawTitle = f.story_title || "";
           const cleanName = cleanStoryTitleForCopy(rawTitle);
           const titleAttr = escapeHtml(rawTitle);
-          const infoBadge = f.story_count > 1
-            ? `<span class="px-2 py-0.5 bg-violet-100 text-violet-700 rounded font-bold">${f.story_count} truyện</span>`
-            : `<div class="flex items-center space-x-1.5">
-                 <span class="text-slate-600 truncate">${titleAttr} (${f.chapters_count} chương)</span>
-                 <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${titleAttr}" class="shrink-0 p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition" title="Copy tên truyện: ${escapeHtml(cleanName)}">
-                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                 </button>
-               </div>`;
+          const storiesArr = Array.isArray(f.stories) ? f.stories : [];
+          const isBatch = f.story_count > 1;
+          const allTitlesEncoded = isBatch && storiesArr.length > 0
+            ? encodeURIComponent(JSON.stringify(storiesArr.map(s => s.title || "")))
+            : "";
+
+          let infoBadge = "";
+          if (isBatch) {
+            const subRows = storiesArr.map((st, idx) => {
+              const sRaw = st.title || "";
+              const sClean = cleanStoryTitleForCopy(sRaw);
+              const sAttr = escapeHtml(sRaw);
+              return `
+                <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-1">
+                  <span class="text-[11px] text-slate-700 truncate" title="${sAttr}">
+                    <strong class="text-violet-600 font-mono">${idx + 1}.</strong> ${sAttr}
+                    <span class="text-slate-400">(${st.chapters_count || 0}c)</span>
+                  </span>
+                  <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${sAttr}" class="shrink-0 inline-flex items-center space-x-1 px-2 py-0.5 bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 text-[11px] font-semibold rounded border border-slate-200 transition" title="Copy tên truyện: ${escapeHtml(sClean)}">
+                    <i data-lucide="copy" class="w-3 h-3 text-indigo-600"></i>
+                    <span>Copy Tên</span>
+                  </button>
+                </div>
+              `;
+            }).join("");
+            infoBadge = `
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 bg-violet-100 text-violet-700 rounded font-bold">${f.story_count} truyện</span>
+                  <span class="text-[11px] text-slate-500">Tổng ${f.chapters_count || 0} chương</span>
+                </div>
+                ${subRows ? `<div class="space-y-1 max-h-44 overflow-y-auto pr-1">${subRows}</div>` : ''}
+              </div>
+            `;
+          } else {
+            infoBadge = `
+              <div class="flex items-center space-x-1.5">
+                <span class="text-slate-600 truncate">${titleAttr} (${f.chapters_count} chương)</span>
+                <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${titleAttr}" class="shrink-0 p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition" title="Copy tên truyện: ${escapeHtml(cleanName)}">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            `;
+          }
+
           return `
-            <tr class="hover:bg-slate-50 transition">
-              <td class="py-3 px-4 font-semibold text-slate-900 flex items-center space-x-2">
-                <i data-lucide="file-archive" class="w-4 h-4 text-indigo-600 shrink-0"></i>
-                <span class="font-mono">${escapeHtml(f.name)}</span>
+            <tr class="hover:bg-slate-50 transition align-top">
+              <td class="py-3 px-4 font-semibold text-slate-900">
+                <div class="flex items-center space-x-2">
+                  <i data-lucide="file-archive" class="w-4 h-4 ${isBatch ? 'text-violet-600' : 'text-indigo-600'} shrink-0"></i>
+                  <span class="font-mono">${escapeHtml(f.name)}</span>
+                </div>
               </td>
-              <td class="py-3 px-4 max-w-md truncate">${infoBadge}</td>
-              <td class="py-3 px-4 text-slate-600 font-medium">${f.size_kb} KB</td>
-              <td class="py-3 px-4 text-slate-500">${f.created_at}</td>
-              <td class="py-3 px-4 text-right space-x-1.5">
-                ${f.story_count <= 1 ? `
+              <td class="py-3 px-4 ${isBatch ? 'min-w-[280px] max-w-lg' : 'max-w-md truncate'}">${infoBadge}</td>
+              <td class="py-3 px-4 text-slate-600 font-medium whitespace-nowrap">${f.size_kb} KB</td>
+              <td class="py-3 px-4 text-slate-500 whitespace-nowrap">${f.created_at}</td>
+              <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                ${!isBatch ? `
                   <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${titleAttr}" class="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 text-xs font-semibold rounded-lg border border-slate-200 transition" title="Copy tên truyện">
                     <i data-lucide="copy" class="w-3 h-3 text-indigo-600"></i>
                     <span>Copy Tên</span>
                   </button>
-                ` : ''}
-                <button onclick="downloadZipFile('${encodeURIComponent(f.name)}')" class="inline-flex items-center space-x-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-lg transition">
+                ` : (allTitlesEncoded ? `
+                  <button onclick="copyAllBatchTitles(this)" data-titles="${allTitlesEncoded}" class="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-white hover:bg-violet-50 text-violet-700 text-xs font-semibold rounded-lg border border-violet-200 transition" title="Copy toàn bộ tên truyện trong gói gộp">
+                    <i data-lucide="copy-check" class="w-3 h-3"></i>
+                    <span>Copy DS Tên</span>
+                  </button>
+                ` : '')}
+                <button onclick="downloadZipFile('${encodeURIComponent(f.name)}')" class="inline-flex items-center space-x-1 px-3 py-1.5 ${isBatch ? 'bg-violet-50 hover:bg-violet-100 text-violet-700' : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700'} font-bold rounded-lg transition">
                   <i data-lucide="download" class="w-3.5 h-3.5"></i>
                   <span>Tải ZIP</span>
                 </button>

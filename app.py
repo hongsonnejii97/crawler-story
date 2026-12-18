@@ -45,7 +45,8 @@ def _register_zip_in_memory(
     zip_path: str,
     story_title: str,
     story_count: int = 1,
-    chapters_count: int = 0
+    chapters_count: int = 0,
+    stories: Optional[List[Dict[str, Any]]] = None
 ) -> Optional[str]:
     """Store generated ZIP bytes in memory and return base64 string for serverless browser persistence."""
     if not zip_path or not os.path.exists(zip_path):
@@ -64,6 +65,7 @@ def _register_zip_in_memory(
             "story_title": story_title,
             "story_count": story_count,
             "chapters_count": chapters_count,
+            "stories": stories or [],
             "size_kb": size_kb,
             "size_mb": size_mb,
             "created_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
@@ -233,12 +235,18 @@ def _run_batch_crawler(request: CrawlRequest):
                     stories_bundle.append((s_info, s_chaps))
 
                 if create_individual and result.get("file_name"):
+                    indiv_stories = [{
+                        "title": result.get("story_title", ""),
+                        "chapters_count": result.get("chapters_crawled", 0)
+                    }]
                     b64_data = _register_zip_in_memory(
                         zip_path=result.get("file_path", ""),
                         story_title=result.get("story_title", ""),
                         story_count=1,
-                        chapters_count=result.get("chapters_crawled", 0)
+                        chapters_count=result.get("chapters_crawled", 0),
+                        stories=indiv_stories
                     )
+                    result["stories"] = indiv_stories
                     if b64_data:
                         result["zip_base64"] = b64_data
                     with state.lock:
@@ -254,17 +262,28 @@ def _run_batch_crawler(request: CrawlRequest):
             batch_zip_path = zip_builder.build_batch_zip(stories_bundle, output_dir=OUTPUT_DIR)
             size_kb = round(os.path.getsize(batch_zip_path) / 1024, 1)
             total_chaps = sum(len(chaps) for _, chaps in stories_bundle)
+            batch_stories = [
+                {"title": s_info.title, "chapters_count": len(s_chaps)}
+                for s_info, s_chaps in stories_bundle
+            ]
+            batch_title = (
+                stories_bundle[0][0].title
+                if len(stories_bundle) == 1
+                else f"Gói Gộp {len(stories_bundle)} Truyện"
+            )
             b64_batch = _register_zip_in_memory(
                 zip_path=batch_zip_path,
-                story_title=f"Gói Gộp {len(stories_bundle)} Truyện",
+                story_title=batch_title,
                 story_count=len(stories_bundle),
-                chapters_count=total_chaps
+                chapters_count=total_chaps,
+                stories=batch_stories
             )
             batch_info = {
                 "status": "success",
-                "story_title": f"Gói Gộp {len(stories_bundle)} Truyện",
+                "story_title": batch_title,
                 "story_count": len(stories_bundle),
                 "chapters_crawled": total_chaps,
+                "stories": batch_stories,
                 "file_path": batch_zip_path,
                 "file_name": os.path.basename(batch_zip_path),
                 "file_size_kb": size_kb
@@ -333,6 +352,7 @@ def list_files():
                 story_title = ""
                 story_count = 1
                 chapters_count = 0
+                stories_list: List[Dict[str, Any]] = []
                 try:
                     with zipfile.ZipFile(fpath, "r") as zf:
                         if "manifest.json" in zf.namelist():
@@ -345,9 +365,15 @@ def list_files():
                                 for s_idx, sf in enumerate(s_files):
                                     if sf in zf.namelist():
                                         s_data = json.loads(zf.read(sf).decode("utf-8"))
+                                        s_title = s_data.get("story", {}).get("title", "")
+                                        s_chaps_cnt = len(s_data.get("chapters", []))
                                         if s_idx == 0:
-                                            first_title = s_data.get("story", {}).get("title", "")
-                                        total_chaps += len(s_data.get("chapters", []))
+                                            first_title = s_title
+                                        total_chaps += s_chaps_cnt
+                                        stories_list.append({
+                                            "title": s_title,
+                                            "chapters_count": s_chaps_cnt
+                                        })
                                 story_title = f"Gói Gộp {story_count} Truyện" if story_count > 1 else first_title
                                 chapters_count = total_chaps
                 except Exception:
@@ -359,6 +385,7 @@ def list_files():
                     "story_title": story_title,
                     "story_count": story_count,
                     "chapters_count": chapters_count,
+                    "stories": stories_list,
                     "size_kb": round(st.st_size / 1024, 1),
                     "size_mb": round(st.st_size / (1024 * 1024), 2),
                     "created_at": datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"),
@@ -372,6 +399,7 @@ def list_files():
                 "story_title": meta["story_title"],
                 "story_count": meta["story_count"],
                 "chapters_count": meta["chapters_count"],
+                "stories": meta.get("stories", []),
                 "size_kb": meta["size_kb"],
                 "size_mb": meta["size_mb"],
                 "created_at": meta["created_at"],
