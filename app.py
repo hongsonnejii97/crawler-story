@@ -339,10 +339,17 @@ def list_files():
                             mf = json.loads(zf.read("manifest.json").decode("utf-8"))
                             story_count = mf.get("story_count", 1)
                             s_files = mf.get("stories", [])
-                            if s_files and s_files[0] in zf.namelist():
-                                s_data = json.loads(zf.read(s_files[0]).decode("utf-8"))
-                                story_title = s_data.get("story", {}).get("title", "")
-                                chapters_count = len(s_data.get("chapters", []))
+                            if s_files:
+                                total_chaps = 0
+                                first_title = ""
+                                for s_idx, sf in enumerate(s_files):
+                                    if sf in zf.namelist():
+                                        s_data = json.loads(zf.read(sf).decode("utf-8"))
+                                        if s_idx == 0:
+                                            first_title = s_data.get("story", {}).get("title", "")
+                                        total_chaps += len(s_data.get("chapters", []))
+                                story_title = f"Gói Gộp {story_count} Truyện" if story_count > 1 else first_title
+                                chapters_count = total_chaps
                 except Exception:
                     pass
 

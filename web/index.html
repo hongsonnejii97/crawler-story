@@ -148,7 +148,7 @@
             <i id="adv-arrow" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
           </button>
 
-          <div id="advanced-settings-panel" class="hidden grid grid-cols-1 md:grid-cols-4 gap-4 mt-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div id="advanced-settings-panel" class="hidden grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
             <!-- Workers -->
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Số luồng tải song song</label>
@@ -181,16 +181,26 @@
                 <input id="cfg-end-chap" type="number" placeholder="Hết" min="1" class="w-1/2 text-xs bg-white border border-slate-300 rounded-lg p-2 text-center">
               </div>
             </div>
+          </div>
+        </div>
 
-            <!-- ZIP Export Mode -->
+        <!-- Export Mode Bar (Always Visible) -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center space-x-2">
+            <span class="p-1.5 bg-violet-100 text-violet-700 rounded-lg">
+              <i data-lucide="package" class="w-4 h-4"></i>
+            </span>
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Chế độ xuất file ZIP</label>
-              <select id="cfg-export-mode" class="w-full text-xs bg-white border border-slate-300 rounded-lg p-2 focus:ring-indigo-500">
-                <option value="individual" selected>Mỗi truyện 1 file ZIP riêng</option>
-                <option value="batch">Gộp tất cả vào 1 file ZIP duy nhất</option>
-                <option value="both">Xuất cả ZIP lẻ và ZIP gộp</option>
-              </select>
+              <label for="cfg-export-mode" class="text-xs font-bold text-slate-800">Chế độ đóng gói file ZIP</label>
+              <p class="text-[11px] text-slate-500">Chọn xuất riêng từng truyện hoặc gộp nhiều link truyện khác nhau vào chung 1 file ZIP chuẩn <code class="text-violet-600 font-mono">story-transfer</code></p>
             </div>
+          </div>
+          <div class="w-full sm:w-72">
+            <select id="cfg-export-mode" class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300 transition">
+              <option value="individual" selected>Mỗi truyện 1 file ZIP riêng</option>
+              <option value="batch">Gộp chung tất cả vào 1 file ZIP duy nhất</option>
+              <option value="both">Xuất cả ZIP lẻ và 1 file ZIP gộp chung</option>
+            </select>
           </div>
         </div>
 
@@ -518,20 +528,26 @@
         const rawTitle = item.story_title || "";
         const cleanName = cleanStoryTitleForCopy(rawTitle);
         const titleAttr = escapeHtml(rawTitle);
+        const isBatch = (item.story_count || 1) > 1;
         return `
-          <div class="flex items-center justify-between p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 gap-2">
+          <div class="flex items-center justify-between p-3 rounded-xl ${isBatch ? 'bg-violet-50/80 border-violet-200' : 'bg-emerald-50/70 border-emerald-200'} border gap-2">
             <div class="min-w-0 flex-1 pr-2">
-              <div class="text-xs font-bold text-slate-900 font-mono truncate" title="${escapeHtml(fname)}">${escapeHtml(fname)}</div>
+              <div class="text-xs font-bold text-slate-900 font-mono truncate flex items-center gap-1.5" title="${escapeHtml(fname)}">
+                ${isBatch ? `<span class="px-1.5 py-0.5 bg-violet-600 text-white rounded text-[10px] font-sans shrink-0">GỘP ${item.story_count} TRUYỆN</span>` : ''}
+                <span class="truncate">${escapeHtml(fname)}</span>
+              </div>
               <div class="text-[11px] text-slate-600 truncate mt-0.5" title="${titleAttr}">
                 ${titleAttr} (${item.chapters_crawled || 0} chương • ${item.file_size_kb || 0} KB)
               </div>
             </div>
             <div class="shrink-0 flex items-center space-x-1.5">
-              <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${titleAttr}" class="inline-flex items-center space-x-1 px-2.5 py-2 bg-white hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 text-xs font-semibold rounded-lg border border-slate-200 hover:border-emerald-300 shadow-sm transition" title="Copy tên truyện: ${escapeHtml(cleanName)}">
-                <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-600"></i>
-                <span>Copy Tên</span>
-              </button>
-              <button onclick="downloadZipFile('${encodeURIComponent(fname)}')" class="inline-flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
+              ${!isBatch ? `
+                <button onclick="copyStoryCleanTitle(this, this.getAttribute('data-title'))" data-title="${titleAttr}" class="inline-flex items-center space-x-1 px-2.5 py-2 bg-white hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 text-xs font-semibold rounded-lg border border-slate-200 hover:border-emerald-300 shadow-sm transition" title="Copy tên truyện: ${escapeHtml(cleanName)}">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-600"></i>
+                  <span>Copy Tên</span>
+                </button>
+              ` : ''}
+              <button onclick="downloadZipFile('${encodeURIComponent(fname)}')" class="inline-flex items-center space-x-1.5 px-3 py-2 ${isBatch ? 'bg-violet-600 hover:bg-violet-700' : 'bg-emerald-600 hover:bg-emerald-700'} text-white text-xs font-bold rounded-lg shadow-sm transition">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i>
                 <span>Tải ZIP</span>
               </button>
@@ -633,11 +649,15 @@
       try {
         const savedCode = localStorage.getItem(LS_STORY_CODE_KEY);
         const savedAuto = localStorage.getItem(LS_AUTO_INC_KEY);
+        const savedMode = localStorage.getItem("crawler_export_mode");
         if (savedCode !== null) {
           document.getElementById("story-code-input").value = savedCode;
         }
         if (savedAuto !== null) {
           document.getElementById("auto-increment-code").checked = (savedAuto === "1");
+        }
+        if (savedMode && ["individual", "batch", "both"].includes(savedMode)) {
+          document.getElementById("cfg-export-mode").value = savedMode;
         }
       } catch (e) {}
     }
@@ -658,6 +678,9 @@
       document.getElementById("auto-increment-code").addEventListener("change", () => {
         saveCodePrefs();
         updateUrlCount();
+      });
+      document.getElementById("cfg-export-mode").addEventListener("change", (e) => {
+        try { localStorage.setItem("crawler_export_mode", e.target.value); } catch (err) {}
       });
     });
 

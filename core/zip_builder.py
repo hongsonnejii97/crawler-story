@@ -206,6 +206,7 @@ class ZipBuilder:
         story_paths: List[str] = []
         story_files_bytes: List[Tuple[str, bytes]] = []
         used_ids = set()
+        global_used_chap_ids = set()
 
         for story_info, chapters in stories_bundle:
             original_id, story_data = self.create_story_json_data(story_info, chapters)
@@ -213,6 +214,16 @@ class ZipBuilder:
                 original_id += 1
             used_ids.add(original_id)
             story_data["story"]["original_id"] = original_id
+
+            # Ensure chapter original_id is globally unique across all stories in the combined ZIP
+            for ch_obj in story_data.get("chapters", []):
+                cid = ch_obj.get("original_id")
+                if not cid or cid == original_id or cid in global_used_chap_ids:
+                    cid = original_id * 1000 + int(ch_obj.get("number") or 1)
+                    while cid in global_used_chap_ids:
+                        cid += 1
+                    ch_obj["original_id"] = cid
+                global_used_chap_ids.add(cid)
 
             inner_path = f"stories/story-{original_id}.json"
             story_paths.append(inner_path)
